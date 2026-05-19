@@ -1,0 +1,415 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <conio.h>      // 用于键盘输入
+#include <windows.h>    // 用于控制台操作
+#include <cstdlib>      // 用于随机数生成
+#include <ctime>        // 用于初始化随机数种子
+
+using namespace std;
+
+// 游戏常量
+const int WIDTH = 80;          // 游戏窗口宽度
+const int HEIGHT = 25;         // 游戏窗口高度
+const int ENEMY_SPEED = 1;     // 敌人移动速度
+const int PLAYER_SPEED = 5;    // 玩家移动速度
+const int BULLET_SPEED = 2;    // 子弹移动速度
+
+// 位置结构体，用于表示游戏对象的位置;
+struct Position {
+    int x;  // x坐标
+    int y;  // y坐标
+    // 构造函数，默认值为(0, 0)
+    Position(int x = 0, int y = 0) : x(x), y(y) {}
+};
+
+// 游戏对象基类，所有游戏对象的父类
+class GameObject {
+protected:
+    Position pos;   // 游戏对象的位置
+    char symbol;    // 游戏对象的显示符号
+public:
+    // 构造函数
+    GameObject(int x, int y, char symbol) : pos(x, y), symbol(symbol) {}
+    // 虚析构函数，确保子类析构函数被正确调用
+    virtual ~GameObject() {}
+    
+    // 获取游戏对象位置
+    Position getPos() const { return pos; }
+    // 获取游戏对象显示符号
+    char getSymbol() const { return symbol; }
+    
+    // 纯虚函数，更新游戏对象状态
+    virtual void update() = 0;
+    // 虚函数，绘制游戏对象
+    virtual void draw() const {
+        COORD coord = { (short)pos.x, (short)pos.y };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << symbol;
+    }
+    // 虚函数，清除游戏对象
+    virtual void clear() const {
+        COORD coord = { (short)pos.x, (short)pos.y };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << ' ';
+    }
+};
+
+// 玩家飞机类，继承自GameObject
+class Player : public GameObject {
+public:
+    // 构造函数
+    Player(int x, int y) : GameObject(x, y, '^') {}
+    
+    // 更新玩家状态（空实现，因为玩家状态由键盘输入控制）
+    void update() override {}
+    
+    // 向左移动玩家飞机
+    void moveLeft() {
+        if (pos.x > 1) {
+            clear();
+            pos.x -= PLAYER_SPEED;
+            if (pos.x < 1) pos.x = 1; // 边界检查
+            draw();
+        }
+    }
+    
+    // 向右移动玩家飞机
+    void moveRight() {
+        if (pos.x < WIDTH - 3) {
+            clear();
+            pos.x += PLAYER_SPEED;
+            if (pos.x > WIDTH - 3) pos.x = WIDTH - 3; // 边界检查
+            draw();
+        }
+    }
+    
+    // 向上移动玩家飞机
+    void moveUp() {
+        if (pos.y > 1) {
+            clear();
+            pos.y -= PLAYER_SPEED;
+            if (pos.y < 1) pos.y = 1; // 边界检查
+            draw();
+        }
+    }
+    
+    // 向下移动玩家飞机
+    void moveDown() {
+        if (pos.y < HEIGHT - 2) {
+            clear();
+            pos.y += PLAYER_SPEED;
+            if (pos.y > HEIGHT - 2) pos.y = HEIGHT - 2; // 边界检查
+            draw();
+        }
+    }
+    
+    // 重写绘制方法，绘制更大的玩家飞机
+    void draw() const override {
+        // 绘制更大的玩家飞机
+        COORD coord = { (short)pos.x, (short)pos.y };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << " /\\";
+        
+        coord = { (short)pos.x, (short)(pos.y + 1) };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "/__\\";
+    }
+    
+    // 重写清除方法，清除玩家飞机
+    void clear() const override {
+        // 清除玩家飞机
+        COORD coord = { (short)pos.x, (short)pos.y };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "   ";
+        
+        coord = { (short)pos.x, (short)(pos.y + 1) };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "    ";
+    }
+};
+
+// 敌人飞机类，继承自GameObject
+class Enemy : public GameObject {
+private:
+    int speed; // 敌人移动速度
+public:
+    // 构造函数
+    Enemy(int x, int y) : GameObject(x, y, 'v'), speed(ENEMY_SPEED) {}
+    
+    // 更新敌人状态
+    void update() override {
+        clear();
+        pos.y += speed; // 敌人向下移动
+        if (pos.y < HEIGHT - 1) {
+            draw();
+        }
+    }
+    
+    // 检查敌人是否超出屏幕边界
+    bool isOutOfBounds() const {
+        return pos.y >= HEIGHT - 1;
+    }
+    
+    // 重写绘制方法，绘制更大的敌人飞机
+    void draw() const override {
+        // 绘制更大的敌人飞机
+        COORD coord = { (short)pos.x, (short)pos.y };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "\\__/";
+        
+        coord = { (short)pos.x, (short)(pos.y + 1) };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << " \\/";
+    }
+    
+    // 重写清除方法，清除敌人飞机
+    void clear() const override {
+        // 清除敌人飞机
+        COORD coord = { (short)pos.x, (short)pos.y };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "    ";
+        
+        coord = { (short)pos.x, (short)(pos.y + 1) };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "   ";
+    }
+};
+
+// 子弹类，继承自GameObject
+class Bullet : public GameObject {
+private:
+    int speed; // 子弹移动速度
+public:
+    // 构造函数
+    Bullet(int x, int y) : GameObject(x, y, '|'), speed(BULLET_SPEED) {}
+    
+    // 更新子弹状态
+    void update() override {
+        clear();
+        pos.y -= speed; // 子弹向上移动
+        if (pos.y >= 0) {
+            draw();
+        }
+    }
+    
+    // 检查子弹是否超出屏幕边界
+    bool isOutOfBounds() const {
+        return pos.y < 0;
+    }
+};
+
+// 游戏类，负责游戏的初始化、主循环、输入处理和碰撞检测等
+class Game {
+private:
+    Player* player;              // 玩家飞机指针
+    vector<Enemy*> enemies;      // 敌人飞机指针向量
+    vector<Bullet*> bullets;      // 子弹指针向量
+    int score;                   // 游戏分数
+    bool gameOver;               // 游戏是否结束
+    int enemySpawnTimer;         // 敌人生成计时器
+    const int ENEMY_SPAWN_INTERVAL = 50; // 敌人生成间隔
+    
+public:
+    // 构造函数
+    Game() : score(0), gameOver(false), enemySpawnTimer(0) {
+        // 初始化玩家位置
+        player = new Player(WIDTH / 2 - 1, HEIGHT - 3);
+        
+        // 初始化随机数种子
+        srand(time(nullptr));
+        
+        // 设置控制台大小
+        system("mode con: cols=80 lines=25");
+        
+        // 隐藏光标
+        HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_CURSOR_INFO cursorInfo;
+        GetConsoleCursorInfo(hConsole, &cursorInfo);
+        cursorInfo.bVisible = false;
+        SetConsoleCursorInfo(hConsole, &cursorInfo);
+    }
+    
+    // 析构函数，释放资源
+    ~Game() {
+        delete player;
+        for (auto enemy : enemies) delete enemy;
+        for (auto bullet : bullets) delete bullet;
+    }
+    
+    // 绘制游戏边界
+    void drawBorder() {
+        // 绘制上边界
+        for (int i = 0; i < WIDTH; i++) {
+            COORD coord = { (short)i, 0 };
+            SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+            cout << '-';
+        }
+        
+        // 绘制左边界
+        for (int i = 1; i < HEIGHT; i++) {
+            COORD coord = { 0, (short)i };
+            SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+            cout << '|';
+        }
+        
+        // 绘制右边界
+        for (int i = 1; i < HEIGHT; i++) {
+            COORD coord = { (short)(WIDTH - 1), (short)i };
+            SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+            cout << '|';
+        }
+    }
+    
+    // 绘制分数
+    void drawScore() {
+        COORD coord = { 1, 0 };
+        SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+        cout << "Score: " << score;
+    }
+    
+    // 生成敌人飞机
+    void spawnEnemy() {
+        int x = rand() % (WIDTH - 4) + 1; // 随机生成敌人的x坐标
+        enemies.push_back(new Enemy(x, 1)); // 创建新敌人并添加到向量中
+    }
+    
+    // 处理键盘输入
+    void handleInput() {
+        if (_kbhit()) { // 检查是否有键盘输入
+            char key = _getch(); // 获取按键
+            switch (key) {
+                case 'a':
+                case 'A':
+                    player->moveLeft(); // 向左移动
+                    break;
+                case 'd':
+                case 'D':
+                    player->moveRight(); // 向右移动
+                    break;
+                case 'w':
+                case 'W':
+                    player->moveUp(); // 向上移动
+                    break;
+                case 's':
+                case 'S':
+                    player->moveDown(); // 向下移动
+                    break;
+                case ' ': // 空格键发射子弹
+                    // 发射三发子弹，增加攻击范围
+                    bullets.push_back(new Bullet(player->getPos().x, player->getPos().y - 1));
+                    bullets.push_back(new Bullet(player->getPos().x - 1, player->getPos().y - 1));
+                    bullets.push_back(new Bullet(player->getPos().x + 1, player->getPos().y - 1));
+                    break;
+                case 'q':
+                case 'Q':
+                    gameOver = true; // 退出游戏
+                    break;
+            }
+        }
+    }
+    
+    // 更新游戏状态
+    void update() {
+        // 更新敌人
+        for (auto it = enemies.begin(); it != enemies.end();) {
+            (*it)->update();
+            if ((*it)->isOutOfBounds()) {
+                delete *it;
+                it = enemies.erase(it);
+            } else {
+                // 检查敌人是否与玩家碰撞
+                Position enemyPos = (*it)->getPos();
+                Position playerPos = player->getPos();
+                if ((enemyPos.x >= playerPos.x && enemyPos.x <= playerPos.x + 2) && 
+                    (enemyPos.y >= playerPos.y && enemyPos.y <= playerPos.y + 1)) {
+                    gameOver = true;
+                }
+                ++it;
+            }
+        }
+        
+        // 更新子弹
+        for (auto it = bullets.begin(); it != bullets.end();) {
+            (*it)->update();
+            if ((*it)->isOutOfBounds()) {
+                delete *it;
+                it = bullets.erase(it);
+            } else {
+                // 检查子弹是否击中敌人
+                for (auto enemyIt = enemies.begin(); enemyIt != enemies.end();) {
+                    Position bulletPos = (*it)->getPos();
+                    Position enemyPos = (*enemyIt)->getPos();
+                    if ((bulletPos.x >= enemyPos.x && bulletPos.x <= enemyPos.x + 3) && 
+                        (bulletPos.y >= enemyPos.y && bulletPos.y <= enemyPos.y + 1)) {
+                        // 击中敌人
+                        (*enemyIt)->clear();
+                        delete *enemyIt;
+                        enemyIt = enemies.erase(enemyIt);
+                        
+                        (*it)->clear();
+                        delete *it;
+                        it = bullets.erase(it);
+                        
+                        score += 10; // 增加分数
+                        drawScore(); // 更新分数显示
+                        break;
+                    } else {
+                        ++enemyIt;
+                    }
+                }
+                if (it != bullets.end()) {
+                    ++it;
+                }
+            }
+        }
+        
+        // 生成敌人
+        enemySpawnTimer++;
+        if (enemySpawnTimer >= ENEMY_SPAWN_INTERVAL) {
+            spawnEnemy();
+            enemySpawnTimer = 0;
+        }
+    }
+    
+    // 运行游戏
+    void run() {
+        // 清屏
+        system("cls");
+        
+        // 绘制边界
+        drawBorder();
+        
+        // 绘制玩家
+        player->draw();
+        
+        // 绘制分数
+        drawScore();
+        
+        // 游戏主循环
+        while (!gameOver) {
+            // 处理输入
+            handleInput();
+            
+            // 更新游戏状态
+            update();
+            
+            // 控制游戏速度
+            Sleep(50);
+        }
+        
+        // 游戏结束
+        system("cls");
+        cout << "Game Over!" << endl;
+        cout << "Final Score: " << score << endl;
+        cout << "Press any key to exit..." << endl;
+        _getch();
+    }
+};
+
+// 主函数
+int main() {
+    Game game; // 创建游戏对象
+    game.run(); // 运行游戏
+    return 0;
+}
